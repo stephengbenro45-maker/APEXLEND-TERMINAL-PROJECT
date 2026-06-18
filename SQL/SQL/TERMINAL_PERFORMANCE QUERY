@@ -1,0 +1,46 @@
+SELECT 
+    (SELECT COUNT(*) FROM agents) as total_agents,
+    (SELECT COUNT(*) FROM terminals) as total_terminals,
+    (SELECT COUNT(*) FROM transactions) as total_transactions,
+    (SELECT COUNT(*) FROM commissions) as total_commissions;
+
+
+
+
+
+
+	  CREATE OR REPLACE VIEW v_fact_operational_transactions AS
+SELECT 
+    t.transaction_id,
+    t.terminal_id,
+    t.agent_id,
+    t.amount AS gross_transaction_volume,
+    t.transaction_type,
+    t.status,
+    COALESCE(t.failure_reason, 'Success') AS failure_reason,
+    t.created_at,
+    EXTRACT(HOUR FROM t.created_at) AS transaction_hour,
+    TO_CHAR(t.created_at, 'Day') AS transaction_day_of_week,
+    COALESCE(c.total_fee_charged, 0.00) AS total_fee,
+    COALESCE(c.agent_share, 0.00) AS agent_revenue,
+    COALESCE(c.company_share, 0.00) AS moniepoint_revenue,
+    COALESCE(c.brm_share, 0.00) AS field_force_revenue
+FROM transactions t
+LEFT JOIN commissions c ON t.transaction_id = c.transaction_id;
+
+
+
+    CREATE OR REPLACE VIEW v_dim_failure_diagnostics AS
+SELECT 
+    t.transaction_id,
+    a.state,
+    a.lga,
+    term.device_model,
+    t.transaction_type,
+    t.failure_reason,
+    COUNT(*) OVER(PARTITION BY a.state, t.failure_reason) AS regional_failure_count,
+    COUNT(*) OVER(PARTITION BY term.device_model, t.failure_reason) AS device_failure_count
+FROM transactions t
+JOIN agents a ON t.agent_id = a.agent_id
+JOIN terminals term ON t.terminal_id = term.terminal_id
+WHERE t.status IN ('Failed', 'Reversed');
